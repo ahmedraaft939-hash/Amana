@@ -280,6 +280,17 @@ class WakiliRepository(private val db: FirebaseFirestore) {
             val workspaceId = inviteSnap.getString("workspaceId")
                 ?: return Result.failure(IllegalStateException("بيانات الدعوة غير مكتملة"))
 
+            // If user is already a member, returning success avoids hitting the +1 join rule
+            val alreadyMember = runCatching {
+                val existing = db.collection("workspaces").document(workspaceId).get().await()
+                val members = existing.get("memberUids") as? List<*>
+                members?.contains(uid) == true
+            }.getOrDefault(false)
+
+            if (alreadyMember) {
+                return Result.success(workspaceId)
+            }
+
             val wsRef = db.collection("workspaces").document(workspaceId)
             docPath = wsRef.path
             wsRef.update(
