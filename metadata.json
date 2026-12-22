@@ -1,0 +1,6 @@
+{
+  "name": "وكيلي",
+  "description": "تطبيق إدارة مصاريف ومشاريع الوكلاء والمغتربين مع مزامنة لحظية وتقارير إكسيل مفصلة.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

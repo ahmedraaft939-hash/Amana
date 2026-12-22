@@ -1,0 +1,93 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "User Profile",
+      "description": "Authenticated user profile storing registered name, role, weather city, currency, and active workspace.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "description": "Firebase Auth UID of the user." },
+        "displayName": { "type": "string", "description": "User registered name shown in the welcome greeting." },
+        "roleLabel": { "type": "string", "enum": ["AGENT", "CLIENT"], "description": "Role of the user." },
+        "activeWorkspaceId": { "type": "string", "description": "Currently selected workspace document ID." },
+        "cityName": { "type": "string", "description": "City name for live weather display." },
+        "cityLat": { "type": "number", "description": "Latitude for Open-Meteo weather query." },
+        "cityLon": { "type": "number", "description": "Longitude for Open-Meteo weather query." },
+        "preferredCurrency": { "type": "string", "description": "Preferred ISO currency code." },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp when profile was created." },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp when profile was updated." }
+      },
+      "required": ["userId", "displayName", "roleLabel", "preferredCurrency", "createdAt", "updatedAt"]
+    },
+    "Workspace": {
+      "title": "Shared Ledger Workspace",
+      "description": "A shared expense and project workspace accessible in real time to its members.",
+      "type": "object",
+      "properties": {
+        "name": { "type": "string", "description": "Workspace name." },
+        "ownerId": { "type": "string", "description": "Creator Firebase Auth UID." },
+        "ownerName": { "type": "string", "description": "Creator display name." },
+        "inviteCode": { "type": "string", "description": "Unique uppercase alphanumeric invite code." },
+        "memberUids": { "type": "array", "description": "Bounded list (<=25) of authorized member UIDs." },
+        "defaultCurrency": { "type": "string", "description": "Default workspace currency code." },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp on creation." },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp on update." }
+      },
+      "required": ["name", "ownerId", "ownerName", "inviteCode", "memberUids", "defaultCurrency", "createdAt", "updatedAt"]
+    },
+    "WorkspaceInvite": {
+      "title": "Workspace Invite Lookup",
+      "description": "Direct-get-only invite code mapping to a workspace ID so agents/clients can join without listing workspaces.",
+      "type": "object",
+      "properties": {
+        "workspaceId": { "type": "string", "description": "Target workspace ID." },
+        "workspaceName": { "type": "string", "description": "Target workspace name." },
+        "ownerId": { "type": "string", "description": "Workspace owner UID." },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp on creation." }
+      },
+      "required": ["workspaceId", "workspaceName", "ownerId", "createdAt"]
+    },
+    "Expense": {
+      "title": "Expense Record",
+      "description": "Detailed financial expense logged inside a shared workspace.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "description": "Author Firebase Auth UID." },
+        "authorName": { "type": "string", "description": "Author registered name at time of logging." },
+        "workspaceId": { "type": "string", "description": "Parent workspace document ID." },
+        "workspaceOwnerId": { "type": "string", "description": "Parent workspace owner UID." },
+        "memberUids": { "type": "array", "description": "Denormalized member UIDs matching workspace for fast secure list queries." },
+        "title": { "type": "string", "description": "Concise title of the expense." },
+        "amount": { "type": "number", "description": "Positive monetary amount." },
+        "currency": { "type": "string", "description": "ISO currency code." },
+        "category": { "type": "string", "enum": ["CONSTRUCTION", "REAL_ESTATE", "MAINTENANCE", "LEGAL", "SUPPLIES", "LABOR", "OTHER"] },
+        "projectName": { "type": "string", "description": "Project or property name." },
+        "beneficiary": { "type": "string", "description": "Client/principal or vendor name." },
+        "notes": { "type": "string", "description": "Detailed description of what the money was spent on." },
+        "paymentMethod": { "type": "string", "enum": ["CASH", "BANK_TRANSFER", "CHECK", "CARD"] },
+        "executionDateMillis": { "type": "integer", "description": "Execution date epoch millis for date-range filtering." },
+        "executionDateKey": { "type": "string", "description": "Execution date formatted as yyyy-MM-dd." },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp when created." },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp when updated." }
+      },
+      "required": ["userId", "authorName", "workspaceId", "workspaceOwnerId", "memberUids", "title", "amount", "currency", "category", "paymentMethod", "executionDateMillis", "executionDateKey", "createdAt", "updatedAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Private user profile documents isolated per authenticated UID."
+    },
+    "/workspaces/{workspaceId}": {
+      "schema": { "$ref": "#/entities/Workspace" },
+      "description": "Shared workspaces visible only to members in memberUids."
+    },
+    "/workspaceInvites/{inviteCode}": {
+      "schema": { "$ref": "#/entities/WorkspaceInvite" },
+      "description": "Invite code lookup documents (get by exact code only; list forbidden)."
+    },
+    "/workspaces/{workspaceId}/expenses/{expenseId}": {
+      "schema": { "$ref": "#/entities/Expense" },
+      "description": "Real-time expense records scoped to workspace members."
+    }
+  }
+}

@@ -1,0 +1,231 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // 0. Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // --- Reusable Hardened Helpers ---
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isValidInviteCode(code) {
+      return code is string && code.size() >= 6 && code.size() <= 12 && code.matches('^[A-Z0-9]+$');
+    }
+
+    function isValidCurrency(currency) {
+      return currency is string && currency in ['EGP', 'SAR', 'AED', 'USD', 'QAR', 'KWD', 'JOD', 'MAD'];
+    }
+
+    function isValidCategory(category) {
+      return category is string && category in ['CONSTRUCTION', 'REAL_ESTATE', 'MAINTENANCE', 'LEGAL', 'SUPPLIES', 'LABOR', 'OTHER'];
+    }
+
+    function isValidPaymentMethod(method) {
+      return method is string && method in ['CASH', 'BANK_TRANSFER', 'CHECK', 'CARD'];
+    }
+
+    function isValidRole(role) {
+      return role is string && role in ['AGENT', 'CLIENT'];
+    }
+
+    // --- Validation Blueprints ---
+    function isValidUserProfile(data) {
+      return data.userId is string && data.userId.size() <= 128 &&
+             data.displayName is string && data.displayName.size() >= 2 && data.displayName.size() <= 60 &&
+             isValidRole(data.roleLabel) &&
+             isValidCurrency(data.preferredCurrency) &&
+             (!('activeWorkspaceId' in data) || (data.activeWorkspaceId is string && data.activeWorkspaceId.size() <= 128)) &&
+             (!('cityName' in data) || (data.cityName is string && data.cityName.size() <= 60)) &&
+             (!('cityLat' in data) || (data.cityLat is number && data.cityLat >= -90 && data.cityLat <= 90)) &&
+             (!('cityLon' in data) || (data.cityLon is number && data.cityLon >= -180 && data.cityLon <= 180)) &&
+             data.createdAt is timestamp && data.createdAt <= request.time &&
+             data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isValidWorkspace(data) {
+      return data.name is string && data.name.size() >= 2 && data.name.size() <= 80 &&
+             data.ownerId is string && data.ownerId.size() >= 1 && data.ownerId.size() <= 128 &&
+             data.ownerName is string && data.ownerName.size() >= 1 && data.ownerName.size() <= 60 &&
+             isValidInviteCode(data.inviteCode) &&
+             data.memberUids is list && data.memberUids.size() >= 1 && data.memberUids.size() <= 25 &&
+             (data.memberUids[0] is string) &&
+             (data.ownerId in data.memberUids) &&
+             isValidCurrency(data.defaultCurrency) &&
+             data.createdAt is timestamp && data.createdAt <= request.time &&
+             data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isValidWorkspaceInvite(data) {
+      return data.workspaceId is string && isValidId(data.workspaceId) &&
+             data.workspaceName is string && data.workspaceName.size() >= 2 && data.workspaceName.size() <= 80 &&
+             data.ownerId is string && data.ownerId == request.auth.uid &&
+             data.createdAt is timestamp && data.createdAt <= request.time;
+    }
+
+    function isValidExpense(data, pathWorkspaceId) {
+      return data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128 &&
+             data.authorName is string && data.authorName.size() >= 1 && data.authorName.size() <= 60 &&
+             data.workspaceId is string && data.workspaceId == pathWorkspaceId &&
+             data.workspaceOwnerId is string && data.workspaceOwnerId.size() >= 1 && data.workspaceOwnerId.size() <= 128 &&
+             data.memberUids is list && data.memberUids.size() >= 1 && data.memberUids.size() <= 25 &&
+             (data.memberUids[0] is string) &&
+             (data.workspaceOwnerId in data.memberUids) &&
+             data.title is string && data.title.size() >= 1 && data.title.size() <= 120 &&
+             data.amount is number && data.amount > 0 && data.amount <= 1000000000 &&
+             isValidCurrency(data.currency) &&
+             isValidCategory(data.category) &&
+             isValidPaymentMethod(data.paymentMethod) &&
+             data.executionDateMillis is int && data.executionDateMillis >= 946684800000 && data.executionDateMillis <= 4102444800000 &&
+             data.executionDateKey is string && data.executionDateKey.size() == 10 && data.executionDateKey.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$') &&
+             (!('projectName' in data) || (data.projectName is string && data.projectName.size() <= 100)) &&
+             (!('beneficiary' in data) || (data.beneficiary is string && data.beneficiary.size() <= 100)) &&
+             (!('notes' in data) || (data.notes is string && data.notes.size() <= 1000)) &&
+             data.createdAt is timestamp && data.createdAt <= request.time &&
+             data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    // --- /users/{userId} ---
+    match /users/{userId} {
+      allow get: if isSignedIn() && isValidId(userId) && request.auth.uid == userId;
+      allow list: if false;
+
+      allow create: if isSignedIn() &&
+                       isValidId(userId) &&
+                       request.auth.uid == userId &&
+                       incoming().userId == request.auth.uid &&
+                       incoming().keys().hasAll(['userId', 'displayName', 'roleLabel', 'preferredCurrency', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['userId', 'displayName', 'roleLabel', 'activeWorkspaceId', 'cityName', 'cityLat', 'cityLon', 'preferredCurrency', 'createdAt', 'updatedAt']) &&
+                       isValidUserProfile(incoming());
+
+      allow update: if isSignedIn() &&
+                       isValidId(userId) &&
+                       request.auth.uid == userId &&
+                       isValidUserProfile(incoming()) &&
+                       incoming().userId == existing().userId &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'roleLabel', 'activeWorkspaceId', 'cityName', 'cityLat', 'cityLon', 'preferredCurrency', 'updatedAt']);
+
+      allow delete: if isSignedIn() && isValidId(userId) && request.auth.uid == userId;
+    }
+
+    // --- /workspaces/{workspaceId} ---
+    match /workspaces/{workspaceId} {
+      allow get: if isSignedIn() && isValidId(workspaceId) && (request.auth.uid in existing().memberUids);
+      allow list: if isSignedIn() && (request.auth.uid in existing().memberUids);
+
+      allow create: if isSignedIn() &&
+                       isValidId(workspaceId) &&
+                       incoming().ownerId == request.auth.uid &&
+                       incoming().memberUids.size() == 1 &&
+                       incoming().memberUids[0] == request.auth.uid &&
+                       incoming().keys().hasAll(['name', 'ownerId', 'ownerName', 'inviteCode', 'memberUids', 'defaultCurrency', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['name', 'ownerId', 'ownerName', 'inviteCode', 'memberUids', 'defaultCurrency', 'createdAt', 'updatedAt']) &&
+                       isValidWorkspace(incoming());
+
+      allow update: if isSignedIn() &&
+                       isValidId(workspaceId) &&
+                       isValidWorkspace(incoming()) &&
+                       incoming().ownerId == existing().ownerId &&
+                       incoming().inviteCode == existing().inviteCode &&
+                       incoming().createdAt == existing().createdAt && (
+                         // Action 1: Owner updates workspace metadata or member list
+                         (request.auth.uid == existing().ownerId &&
+                          incoming().diff(existing()).affectedKeys().hasOnly(['name', 'ownerName', 'memberUids', 'defaultCurrency', 'updatedAt'])) ||
+                         // Action 2: Self-join using valid invite record
+                         (!(request.auth.uid in existing().memberUids) &&
+                          (request.auth.uid in incoming().memberUids) &&
+                          incoming().memberUids.hasAll(existing().memberUids) &&
+                          incoming().memberUids.size() == existing().memberUids.size() + 1 &&
+                          incoming().diff(existing()).affectedKeys().hasOnly(['memberUids', 'updatedAt']) &&
+                          exists(/databases/$(database)/documents/workspaceInvites/$(existing().inviteCode))) ||
+                         // Action 3: Non-owner member leaves workspace
+                         (request.auth.uid != existing().ownerId &&
+                          (request.auth.uid in existing().memberUids) &&
+                          !(request.auth.uid in incoming().memberUids) &&
+                          existing().memberUids.hasAll(incoming().memberUids) &&
+                          incoming().memberUids.size() == existing().memberUids.size() - 1 &&
+                          incoming().diff(existing()).affectedKeys().hasOnly(['memberUids', 'updatedAt']))
+                       );
+
+      allow delete: if isSignedIn() && isValidId(workspaceId) && request.auth.uid == existing().ownerId;
+
+      // --- /workspaces/{workspaceId}/expenses/{expenseId} ---
+      match /expenses/{expenseId} {
+        allow get: if isSignedIn() && isValidId(workspaceId) && isValidId(expenseId) && (request.auth.uid in existing().memberUids);
+        allow list: if isSignedIn() && (request.auth.uid in existing().memberUids);
+
+        allow create: if isSignedIn() &&
+                         isValidId(workspaceId) &&
+                         isValidId(expenseId) &&
+                         incoming().userId == request.auth.uid &&
+                         (request.auth.uid in incoming().memberUids) &&
+                         incoming().keys().hasAll(['userId', 'authorName', 'workspaceId', 'workspaceOwnerId', 'memberUids', 'title', 'amount', 'currency', 'category', 'paymentMethod', 'executionDateMillis', 'executionDateKey', 'createdAt', 'updatedAt']) &&
+                         incoming().keys().hasOnly(['userId', 'authorName', 'workspaceId', 'workspaceOwnerId', 'memberUids', 'title', 'amount', 'currency', 'category', 'projectName', 'beneficiary', 'notes', 'paymentMethod', 'executionDateMillis', 'executionDateKey', 'createdAt', 'updatedAt']) &&
+                         isValidExpense(incoming(), workspaceId) &&
+                         exists(/databases/$(database)/documents/workspaces/$(workspaceId)) &&
+                         (request.auth.uid in get(/databases/$(database)/documents/workspaces/$(workspaceId)).data.memberUids) &&
+                         incoming().workspaceOwnerId == get(/databases/$(database)/documents/workspaces/$(workspaceId)).data.ownerId;
+
+        allow update: if isSignedIn() &&
+                         isValidId(workspaceId) &&
+                         isValidId(expenseId) &&
+                         isValidExpense(incoming(), workspaceId) &&
+                         incoming().userId == existing().userId &&
+                         incoming().workspaceId == existing().workspaceId &&
+                         incoming().workspaceOwnerId == existing().workspaceOwnerId &&
+                         incoming().createdAt == existing().createdAt && (
+                           // Action 1: Author or workspace owner edits expense details
+                           ((request.auth.uid == existing().userId || request.auth.uid == existing().workspaceOwnerId) &&
+                            (request.auth.uid in existing().memberUids) &&
+                            incoming().diff(existing()).affectedKeys().hasOnly(['title', 'amount', 'currency', 'category', 'projectName', 'beneficiary', 'notes', 'paymentMethod', 'executionDateMillis', 'executionDateKey', 'authorName', 'memberUids', 'updatedAt'])) ||
+                           // Action 2: Workspace owner syncs memberUids onto historical expenses
+                           (request.auth.uid == existing().workspaceOwnerId &&
+                            incoming().diff(existing()).affectedKeys().hasOnly(['memberUids', 'updatedAt']))
+                         );
+
+        allow delete: if isSignedIn() &&
+                         isValidId(workspaceId) &&
+                         isValidId(expenseId) &&
+                         (request.auth.uid in existing().memberUids) &&
+                         (request.auth.uid == existing().userId || request.auth.uid == existing().workspaceOwnerId);
+      }
+    }
+
+    // --- /workspaceInvites/{inviteCode} ---
+    match /workspaceInvites/{inviteCode} {
+      // Get allowed only when knowing exact invite code; list forbidden to prevent code enumeration
+      allow get: if isSignedIn() && isValidInviteCode(inviteCode);
+      allow list: if false;
+
+      allow create: if isSignedIn() &&
+                       isValidInviteCode(inviteCode) &&
+                       incoming().keys().hasAll(['workspaceId', 'workspaceName', 'ownerId', 'createdAt']) &&
+                       incoming().keys().hasOnly(['workspaceId', 'workspaceName', 'ownerId', 'createdAt']) &&
+                       isValidWorkspaceInvite(incoming()) &&
+                       exists(/databases/$(database)/documents/workspaces/$(incoming().workspaceId)) &&
+                       get(/databases/$(database)/documents/workspaces/$(incoming().workspaceId)).data.ownerId == request.auth.uid &&
+                       get(/databases/$(database)/documents/workspaces/$(incoming().workspaceId)).data.inviteCode == inviteCode;
+
+      allow update: if false;
+
+      allow delete: if isSignedIn() &&
+                       isValidInviteCode(inviteCode) &&
+                       existing().ownerId == request.auth.uid;
+    }
+  }
+}
