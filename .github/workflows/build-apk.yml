@@ -3,6 +3,8 @@ name: Build Wakili Android APK
 on:
   push:
     branches: [ main, master ]
+  pull_request:
+    branches: [ main, master ]
   workflow_dispatch:
 
 permissions:
@@ -47,8 +49,7 @@ jobs:
             if [ -n "$GOOGLE_SERVICES_JSON_BASE64" ]; then
               printf '%s' "$GOOGLE_SERVICES_JSON_BASE64" | tr -d '\r\n ' | base64 -d > app/google-services.json
             else
-              echo "::error::Missing app/google-services.json. Add the GOOGLE_SERVICES_JSON_BASE64 repository secret (base64-encoded Firebase google-services.json for com.aistudio.wakilledger.kqzmtx)."
-              exit 1
+              echo "::warning::Missing app/google-services.json. Building APK without Firebase config (app will show a setup notice instead of crashing). Add GOOGLE_SERVICES_JSON_BASE64 repository secret to enable Google Sign-In and Firestore sync."
             fi
           fi
 
@@ -71,6 +72,9 @@ jobs:
 
       - name: Make gradlew executable
         run: chmod +x gradlew
+
+      - name: Run unit tests
+        run: ./gradlew :app:testDebugUnitTest --no-daemon --stacktrace
 
       - name: Build Debug APK
         run: ./gradlew :app:assembleDebug --no-daemon --stacktrace

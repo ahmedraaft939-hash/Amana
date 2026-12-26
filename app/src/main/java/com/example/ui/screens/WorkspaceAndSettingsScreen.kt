@@ -480,6 +480,7 @@ fun WorkspaceAndSettingsScreen(
     if (showCreateWsDialog) {
         var newName by remember { mutableStateOf("") }
         var newCurr by remember { mutableStateOf(selectedCurrency) }
+        val isNameValid = newName.trim().length >= 2
         AlertDialog(
             onDismissRequest = { showCreateWsDialog = false },
             title = { Text("إنشاء سجل عمل جديد") },
@@ -490,6 +491,12 @@ fun WorkspaceAndSettingsScreen(
                         onValueChange = { if (it.length <= 80) newName = it },
                         label = { Text("اسم السجل / المشروع") },
                         placeholder = { Text("مثال: فيلا الشيخ زايد") },
+                        supportingText = {
+                            if (newName.isNotEmpty() && !isNameValid) {
+                                Text("أدخل حرفين على الأقل")
+                            }
+                        },
+                        isError = newName.isNotEmpty() && !isNameValid,
                         singleLine = true,
                         modifier = Modifier.fillMaxWidth()
                     )
@@ -511,11 +518,10 @@ fun WorkspaceAndSettingsScreen(
             },
             confirmButton = {
                 Button(
+                    enabled = isNameValid,
                     onClick = {
-                        if (newName.trim().length >= 2) {
-                            onCreateWorkspace(newName.trim(), newCurr)
-                            showCreateWsDialog = false
-                        }
+                        onCreateWorkspace(newName.trim(), newCurr)
+                        showCreateWsDialog = false
                     }
                 ) { Text("إنشاء") }
             },
@@ -527,6 +533,7 @@ fun WorkspaceAndSettingsScreen(
 
     if (showJoinWsDialog) {
         var code by remember { mutableStateOf("") }
+        val isCodeValid = code.length in 6..12
         AlertDialog(
             onDismissRequest = { showJoinWsDialog = false },
             title = { Text("الانضمام لسجل بكود الدعوة") },
@@ -536,17 +543,22 @@ fun WorkspaceAndSettingsScreen(
                     onValueChange = { code = it.uppercase().filter { c -> c.isLetterOrDigit() }.take(12) },
                     label = { Text("كود الدعوة") },
                     placeholder = { Text("مثال: AB3K9P") },
+                    supportingText = {
+                        if (code.isNotEmpty() && !isCodeValid) {
+                            Text("يجب أن يكون الكود 6 أحرف أو أرقام على الأقل")
+                        }
+                    },
+                    isError = code.isNotEmpty() && !isCodeValid,
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth()
                 )
             },
             confirmButton = {
                 Button(
+                    enabled = isCodeValid,
                     onClick = {
-                        if (code.length >= 6) {
-                            onJoinWorkspace(code)
-                            showJoinWsDialog = false
-                        }
+                        onJoinWorkspace(code)
+                        showJoinWsDialog = false
                     }
                 ) { Text("انضمام") }
             },
