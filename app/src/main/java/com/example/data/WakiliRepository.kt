@@ -24,9 +24,14 @@ import java.util.Locale
 class WakiliRepository(private val db: FirebaseFirestore) {
 
     constructor(context: Context) : this(
-        FirebaseFirestore.getInstance(
-            context.applicationContext.getString(R.string.firestore_database_id)
-        )
+        run {
+            val dbId = context.applicationContext.getString(R.string.firestore_database_id).trim()
+            if (dbId.isBlank() || dbId == "(default)") {
+                FirebaseFirestore.getInstance()
+            } else {
+                FirebaseFirestore.getInstance(dbId)
+            }
+        }
     )
 
     private val auth = Firebase.auth

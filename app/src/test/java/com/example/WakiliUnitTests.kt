@@ -31,10 +31,16 @@ import javax.xml.parsers.DocumentBuilderFactory
 class WakiliUnitTests {
 
     @Test
-    fun `firebase helpers safely handle missing google-services json`() {
+    fun `firebase helpers work with or without google-services json`() {
         val context = ApplicationProvider.getApplicationContext<Context>()
-        assertFalse("Firebase should not be initialized without google-services.json", isFirebaseInitialized(context))
-        assertNull("default_web_client_id should resolve safely to null", resolveDefaultWebClientId(context))
+        val resId = context.resources.getIdentifier("default_web_client_id", "string", context.packageName)
+        val clientId = resolveDefaultWebClientId(context)
+        if (resId == 0) {
+            assertFalse("Firebase should not be initialized without google-services.json", isFirebaseInitialized(context))
+            assertNull("default_web_client_id should resolve safely to null", clientId)
+        } else {
+            assertTrue("Expected valid OAuth web client ID", !clientId.isNullOrBlank() && clientId.endsWith(".apps.googleusercontent.com"))
+        }
     }
 
     @Test
