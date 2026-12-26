@@ -49,6 +49,7 @@ import com.example.auth.GoogleSignInButton
 
 @Composable
 fun AuthScreen(
+    firebaseConfigured: Boolean = true,
     onAuthSuccess: () -> Unit
 ) {
     var errorMessage by remember { mutableStateOf<String?>(null) }
@@ -172,6 +173,24 @@ fun AuthScreen(
                     .padding(top = 24.dp),
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
+                if (!firebaseConfigured && errorMessage == null) {
+                    Surface(
+                        shape = RoundedCornerShape(12.dp),
+                        color = MaterialTheme.colorScheme.tertiaryContainer,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(bottom = 12.dp)
+                    ) {
+                        Text(
+                            text = "تنبيه: ملف إعدادات Firebase (app/google-services.json) غير مرفق بهذه النسخة بعد. أضفه من Firebase Console وأعد البناء لتفعيل تسجيل الدخول والمزامنة السحابية.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onTertiaryContainer,
+                            modifier = Modifier.padding(12.dp),
+                            textAlign = TextAlign.Center
+                        )
+                    }
+                }
+
                 if (errorMessage != null) {
                     Surface(
                         shape = RoundedCornerShape(12.dp),

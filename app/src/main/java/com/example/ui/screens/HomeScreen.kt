@@ -19,7 +19,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -102,6 +102,7 @@ fun HomeScreen(
     onSearchQueryChange: (String) -> Unit,
     onOpenFilter: () -> Unit,
     onClearFilters: () -> Unit,
+    onClearCategoryFilters: () -> Unit,
     onToggleCategoryChip: (ExpenseCategory) -> Unit,
     onAddExpense: () -> Unit,
     onExpenseClick: (Expense) -> Unit,
@@ -247,13 +248,22 @@ fun HomeScreen(
                         tonalElevation = 1.dp,
                         modifier = Modifier
                             .size(48.dp)
-                            .clickable { searchExpanded = !searchExpanded }
+                            .clickable {
+                                if (searchExpanded || filter.searchQuery.isNotEmpty()) {
+                                    searchExpanded = false
+                                    if (filter.searchQuery.isNotEmpty()) {
+                                        onSearchQueryChange("")
+                                    }
+                                } else {
+                                    searchExpanded = true
+                                }
+                            }
                             .testTag("toggle_search_button")
                     ) {
                         Box(contentAlignment = Alignment.Center) {
                             Icon(
-                                imageVector = if (searchExpanded) Icons.Filled.Close else Icons.Filled.Search,
-                                contentDescription = "بحث",
+                                imageVector = if (searchExpanded || filter.searchQuery.isNotEmpty()) Icons.Filled.Close else Icons.Filled.Search,
+                                contentDescription = if (searchExpanded || filter.searchQuery.isNotEmpty()) "إغلاق البحث" else "بحث",
                                 tint = MaterialTheme.colorScheme.onSurface
                             )
                         }
@@ -295,7 +305,7 @@ fun HomeScreen(
                 ) {
                     FilterChip(
                         selected = filter.categories.isEmpty(),
-                        onClick = onClearFilters,
+                        onClick = onClearCategoryFilters,
                         label = { Text("الكل") }
                     )
                     ExpenseCategory.entries.forEach { cat ->
@@ -410,7 +420,10 @@ fun HomeScreen(
                             )
                         }
                     } else {
-                        items(filteredExpenses, key = { it.id }) { expense ->
+                        itemsIndexed(
+                            items = filteredExpenses,
+                            key = { index, exp -> exp.id.ifBlank { "expense_row_$index" } }
+                        ) { _, expense ->
                             ExpenseItemCard(
                                 expense = expense,
                                 onClick = { onExpenseClick(expense) }

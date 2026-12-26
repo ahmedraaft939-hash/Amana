@@ -53,6 +53,7 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import com.example.auth.attemptAutoSignIn
+import com.example.auth.isFirebaseInitialized
 import com.example.auth.signOut
 import com.example.data.Expense
 import com.example.data.UiState
@@ -106,11 +107,19 @@ private fun WakiliRootApp() {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val credentialManager = remember(context) { CredentialManager.create(context) }
+    val firebaseReady = remember(context) { isFirebaseInitialized(context) }
 
-    var currentUser by remember { mutableStateOf(Firebase.auth.currentUser) }
-    var checkingAutoSignIn by remember { mutableStateOf(Firebase.auth.currentUser == null) }
+    var currentUser by remember {
+        mutableStateOf(if (firebaseReady) Firebase.auth.currentUser else null)
+    }
+    var checkingAutoSignIn by remember {
+        mutableStateOf(firebaseReady && currentUser == null)
+    }
 
-    DisposableEffect(Unit) {
+    DisposableEffect(firebaseReady) {
+        if (!firebaseReady) {
+            return@DisposableEffect onDispose { }
+        }
         val listener = FirebaseAuth.AuthStateListener { auth ->
             currentUser = auth.currentUser
         }
@@ -118,8 +127,8 @@ private fun WakiliRootApp() {
         onDispose { Firebase.auth.removeAuthStateListener(listener) }
     }
 
-    LaunchedEffect(Unit) {
-        if (currentUser == null) {
+    LaunchedEffect(firebaseReady) {
+        if (firebaseReady && currentUser == null) {
             attemptAutoSignIn(
                 context = context,
                 credentialManager = credentialManager,
@@ -139,8 +148,15 @@ private fun WakiliRootApp() {
                 CircularProgressIndicator()
             }
         }
+        !firebaseReady -> {
+            AuthScreen(
+                firebaseConfigured = false,
+                onAuthSuccess = {}
+            )
+        }
         currentUser == null -> {
             AuthScreen(
+                firebaseConfigured = true,
                 onAuthSuccess = { currentUser = Firebase.auth.currentUser }
             )
         }
@@ -337,6 +353,7 @@ private fun AuthenticatedApp(
                                                 onSearchQueryChange = { viewModel.updateSearchQuery(it) },
                                                 onOpenFilter = { showFilterSheet = true },
                                                 onClearFilters = { viewModel.clearFilters() },
+                                                onClearCategoryFilters = { viewModel.clearCategoryFilters() },
                                                 onToggleCategoryChip = { viewModel.toggleCategoryFilter(it) },
                                                 onAddExpense = {
                                                     editingExpense = null

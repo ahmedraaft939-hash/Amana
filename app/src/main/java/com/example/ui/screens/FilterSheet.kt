@@ -103,6 +103,26 @@ fun FilterSheet(
             )
 
             // Quick date range presets
+            val todayStart = remember {
+                Calendar.getInstance().apply {
+                    set(Calendar.HOUR_OF_DAY, 0); set(Calendar.MINUTE, 0)
+                    set(Calendar.SECOND, 0); set(Calendar.MILLISECOND, 0)
+                }
+            }
+            val startKey = startDate?.let { formatShortDate(it) }
+            val endKey = endDate?.let { formatShortDate(it) }
+            val todayKey = formatShortDate(todayStart.timeInMillis)
+            val sevenDaysAgoKey = formatShortDate((todayStart.clone() as Calendar).apply {
+                add(Calendar.DAY_OF_YEAR, -6)
+            }.timeInMillis)
+            val monthStartKey = formatShortDate((todayStart.clone() as Calendar).apply {
+                set(Calendar.DAY_OF_MONTH, 1)
+            }.timeInMillis)
+            val yearStartKey = formatShortDate((todayStart.clone() as Calendar).apply {
+                set(Calendar.MONTH, Calendar.JANUARY)
+                set(Calendar.DAY_OF_MONTH, 1)
+            }.timeInMillis)
+
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -118,7 +138,7 @@ fun FilterSheet(
                     label = { Text("كل التواريخ") }
                 )
                 FilterChip(
-                    selected = false,
+                    selected = startKey == todayKey && endKey == todayKey,
                     onClick = {
                         val now = System.currentTimeMillis()
                         startDate = now
@@ -127,7 +147,7 @@ fun FilterSheet(
                     label = { Text("اليوم") }
                 )
                 FilterChip(
-                    selected = false,
+                    selected = startKey == sevenDaysAgoKey && endKey == todayKey,
                     onClick = {
                         val cal = Calendar.getInstance()
                         endDate = cal.timeInMillis
@@ -137,7 +157,7 @@ fun FilterSheet(
                     label = { Text("آخر 7 أيام") }
                 )
                 FilterChip(
-                    selected = false,
+                    selected = startKey == monthStartKey && endKey == todayKey,
                     onClick = {
                         val cal = Calendar.getInstance()
                         endDate = cal.timeInMillis
@@ -147,7 +167,7 @@ fun FilterSheet(
                     label = { Text("هذا الشهر") }
                 )
                 FilterChip(
-                    selected = false,
+                    selected = startKey == yearStartKey && endKey == todayKey,
                     onClick = {
                         val cal = Calendar.getInstance()
                         endDate = cal.timeInMillis
