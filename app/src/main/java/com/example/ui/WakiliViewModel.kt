@@ -21,6 +21,7 @@ import com.example.data.Workspace
 import com.google.firebase.firestore.FirebaseFirestoreException
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharedFlow
@@ -72,6 +73,7 @@ class WakiliViewModel(
     val isExporting: StateFlow<Boolean> = _isExporting.asStateFlow()
 
     private var lastWeatherKey: String? = null
+    private var weatherJob: Job? = null
 
     val profileState: StateFlow<UiState<UserProfile?>> = repository.observeUserProfile()
         .onEach { profile ->
@@ -161,16 +163,16 @@ class WakiliViewModel(
     val grandSummary: StateFlow<ExpenseSummary> = combine(allExpensesState, activeWorkspace, profileState) { expState, ws, prof ->
         val all = (expState as? UiState.Success)?.data ?: emptyList()
         val fallbackCurrency = ws?.currency() ?: (prof as? UiState.Success)?.data?.currency() ?: CurrencyOption.EGP
-        computeSummary(all, fallbackCurrency)
+        computeSummary(all, fallbackCurrency, preferredCurrencyOverride = null)
     }.stateIn(
         scope = viewModelScope,
         started = SharingStarted.WhileSubscribed(5000L),
         initialValue = ExpenseSummary()
     )
 
-    val filteredSummary: StateFlow<ExpenseSummary> = combine(filteredExpenses, activeWorkspace, profileState) { filtered, ws, prof ->
+    val filteredSummary: StateFlow<ExpenseSummary> = combine(filteredExpenses, activeWorkspace, profileState, _filter) { filtered, ws, prof, f ->
         val fallbackCurrency = ws?.currency() ?: (prof as? UiState.Success)?.data?.currency() ?: CurrencyOption.EGP
-        computeSummary(filtered, fallbackCurrency)
+        computeSummary(filtered, fallbackCurrency, preferredCurrencyOverride = f.currency)
     }.stateIn(
         scope = viewModelScope,
         started = SharingStarted.WhileSubscribed(5000L),
@@ -206,10 +208,14 @@ class WakiliViewModel(
         }
     }
 
-    private fun computeSummary(list: List<Expense>, fallbackCurrency: CurrencyOption): ExpenseSummary {
+    private fun computeSummary(
+        list: List<Expense>,
+        fallbackCurrency: CurrencyOption,
+        preferredCurrencyOverride: CurrencyOption?
+    ): ExpenseSummary {
         val grouped = list.groupBy { it.currencyEnum() }
             .mapValues { entry -> entry.value.sumOf { it.amount } }
-        val primary = _filter.value.currency
+        val primary = preferredCurrencyOverride
             ?: if (grouped.containsKey(fallbackCurrency)) fallbackCurrency
             else grouped.entries.maxByOrNull { it.value }?.key ?: fallbackCurrency
         return ExpenseSummary(
@@ -275,6 +281,10 @@ class WakiliViewModel(
         _filter.value = ExpenseFilter()
     }
 
+    fun clearCategoryFilters() {
+        _filter.value = _filter.value.copy(categories = emptySet())
+    }
+
     fun toggleCategoryFilter(category: ExpenseCategory) {
         val current = _filter.value.categories
         _filter.value = _filter.value.copy(
@@ -294,7 +304,8 @@ class WakiliViewModel(
         val cLat = lat ?: prof?.cityLat ?: PresetCities.all.first().lat
         val cLon = lon ?: prof?.cityLon ?: PresetCities.all.first().lon
 
-        viewModelScope.launch {
+        weatherJob?.cancel()
+        weatherJob = viewModelScope.launch {
             _weatherState.value = UiState.Loading
             val res = weatherService.fetchCurrentWeather(cName, cLat, cLon)
             res.fold(

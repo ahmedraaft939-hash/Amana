@@ -151,7 +151,12 @@ object ExcelExporter {
             val numStyle = if (isAlt) 5 else 4
             sb.append("<row r=\"$rowNum\" ht=\"22\" customHeight=\"1\">")
             sb.append("<c r=\"A$rowNum\" s=\"$textStyle\"><v>${i + 1}</v></c>")
-            sb.append(inlineStrCell("B$rowNum", exp.executionDateKey, textStyle))
+            val dateKey = exp.executionDateKey.ifBlank {
+                if (exp.executionDateMillis > 0L) {
+                    SimpleDateFormat("yyyy-MM-dd", Locale.US).format(Date(exp.executionDateMillis))
+                } else "-"
+            }
+            sb.append(inlineStrCell("B$rowNum", dateKey, textStyle))
             sb.append(inlineStrCell("C$rowNum", exp.title, textStyle))
             sb.append(numCell("D$rowNum", exp.amount, numStyle))
             sb.append(inlineStrCell("E$rowNum", exp.currencyEnum().arabicName, textStyle))
@@ -239,6 +244,7 @@ object ExcelExporter {
             sb.append(inlineStrCell("C$r", "-", 2))
             sb.append("<c r=\"D$r\" s=\"2\"><v>0</v></c>")
             sb.append("</row>")
+            r++
         } else {
             byCatCurrency.entries
                 .sortedByDescending { it.value.sumOf { e -> e.amount } }
@@ -266,20 +272,29 @@ object ExcelExporter {
         r++
 
         val byProject = expenses.groupBy { (it.projectName.ifBlank { "غير محدد" }) to it.currencyEnum() }
-        byProject.entries
-            .sortedByDescending { it.value.sumOf { e -> e.amount } }
-            .forEachIndexed { idx, (key, list) ->
-                val (proj, curr) = key
-                val tStyle = if (idx % 2 == 1) 3 else 2
-                val nStyle = if (idx % 2 == 1) 5 else 4
-                sb.append("<row r=\"$r\" ht=\"22\" customHeight=\"1\">")
-                sb.append(inlineStrCell("A$r", proj, tStyle))
-                sb.append(numCell("B$r", list.sumOf { it.amount }, nStyle))
-                sb.append(inlineStrCell("C$r", curr.arabicName, tStyle))
-                sb.append("<c r=\"D$r\" s=\"$tStyle\"><v>${list.size}</v></c>")
-                sb.append("</row>")
-                r++
-            }
+        if (byProject.isEmpty()) {
+            sb.append("<row r=\"$r\" ht=\"22\" customHeight=\"1\">")
+            sb.append(inlineStrCell("A$r", "لا توجد مصاريف", 2))
+            sb.append(numCell("B$r", 0.0, 4))
+            sb.append(inlineStrCell("C$r", "-", 2))
+            sb.append("<c r=\"D$r\" s=\"2\"><v>0</v></c>")
+            sb.append("</row>")
+        } else {
+            byProject.entries
+                .sortedByDescending { it.value.sumOf { e -> e.amount } }
+                .forEachIndexed { idx, (key, list) ->
+                    val (proj, curr) = key
+                    val tStyle = if (idx % 2 == 1) 3 else 2
+                    val nStyle = if (idx % 2 == 1) 5 else 4
+                    sb.append("<row r=\"$r\" ht=\"22\" customHeight=\"1\">")
+                    sb.append(inlineStrCell("A$r", proj, tStyle))
+                    sb.append(numCell("B$r", list.sumOf { it.amount }, nStyle))
+                    sb.append(inlineStrCell("C$r", curr.arabicName, tStyle))
+                    sb.append("<c r=\"D$r\" s=\"$tStyle\"><v>${list.size}</v></c>")
+                    sb.append("</row>")
+                    r++
+                }
+        }
 
         sb.append("</sheetData>")
         sb.append("</worksheet>")

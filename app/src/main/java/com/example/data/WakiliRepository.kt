@@ -24,9 +24,14 @@ import java.util.Locale
 class WakiliRepository(private val db: FirebaseFirestore) {
 
     constructor(context: Context) : this(
-        FirebaseFirestore.getInstance(
-            context.applicationContext.getString(R.string.firestore_database_id)
-        )
+        run {
+            val dbId = context.applicationContext.getString(R.string.firestore_database_id).trim()
+            if (dbId.isBlank() || dbId == "(default)") {
+                FirebaseFirestore.getInstance()
+            } else {
+                FirebaseFirestore.getInstance(dbId)
+            }
+        }
     )
 
     private val auth = Firebase.auth
@@ -370,7 +375,7 @@ class WakiliRepository(private val db: FirebaseFirestore) {
                 .document()
             docPath = docRef.path
 
-            val safeMembers = (workspace.memberUids + uid + workspace.ownerId).distinct().take(25)
+            val safeMembers = (listOf(workspace.ownerId, uid) + workspace.memberUids).distinct().take(25)
             val safeDateMillis = executionDateMillis.coerceIn(946684800000L, 4102444800000L)
             val cleanAuthor = authorName.trim().take(60).ifEmpty { "وكيل الأعمال" }
             val cleanProject = projectName.trim().take(100)
@@ -434,7 +439,7 @@ class WakiliRepository(private val db: FirebaseFirestore) {
                 .document(expenseId)
             docPath = docRef.path
 
-            val safeMembers = (workspace.memberUids + uid + workspace.ownerId).distinct().take(25)
+            val safeMembers = (listOf(workspace.ownerId, uid) + workspace.memberUids).distinct().take(25)
             val safeDateMillis = executionDateMillis.coerceIn(946684800000L, 4102444800000L)
 
             val payload = mapOf<String, Any>(
@@ -494,7 +499,7 @@ class WakiliRepository(private val db: FirebaseFirestore) {
         val uid = auth.currentUser?.uid ?: return Result.success(Unit)
         if (workspace.ownerId != uid) return Result.success(Unit)
 
-        val targetMembers = (workspace.memberUids + workspace.ownerId).distinct().take(25)
+        val targetMembers = (listOf(workspace.ownerId) + workspace.memberUids).distinct().take(25)
         val targetSet = targetMembers.toSet()
         val outdated = expenses.filter { !it.memberUids.toSet().containsAll(targetSet) }
         if (outdated.isEmpty()) return Result.success(Unit)
