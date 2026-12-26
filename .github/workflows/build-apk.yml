@@ -8,7 +8,7 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: read
+  contents: write
 
 jobs:
   build-apk:
@@ -89,3 +89,27 @@ jobs:
           path: app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
           retention-days: 30
+
+      - name: Publish APK to GitHub Release
+        if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          TAG="v1.0.0-debug"
+          ASSET="Wakili-Amana-debug.apk"
+          cp app/build/outputs/apk/debug/app-debug.apk "$ASSET"
+          NOTES="$(printf '%s\n' \
+            'نسخة تجريبية (Debug APK) جاهزة للتحميل والتثبيت المباشر بدون فك ضغط.' \
+            '' \
+            '- **Package:** `com.aistudio.wakilledger.kqzmtx`' \
+            '- **Min SDK:** 24 | **Target SDK:** 37' \
+            '- **Note:** لتفعيل تسجيل الدخول بـ Google ومزامنة Firestore فعليًا، أضف سر المستودع `GOOGLE_SERVICES_JSON_BASE64` وأعد تشغيل الـ workflow.')"
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" "$ASSET" --clobber
+          else
+            gh release create "$TAG" "$ASSET" \
+              --target "$GITHUB_SHA" \
+              --prerelease \
+              --title "وكيلي (Amana) v1.0.0 Debug APK" \
+              --notes "$NOTES"
+          fi
